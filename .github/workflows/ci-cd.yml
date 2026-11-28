@@ -62,3 +62,79 @@ jobs:
             ghcr.io/${{ steps.meta.outputs.owner }}/ticketduoc-${{ matrix.service }}:${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  provision-cloud:
+    needs: build-and-push-images
+    if: github.event_name != 'pull_request' && secrets.AWS_ACCESS_KEY_ID != ''
+    runs-on: ubuntu-latest
+    outputs:
+      sqs_queue_url: ${{ steps.provision.outputs.SQS_QUEUE_URL }}
+      api_gateway_url: ${{ steps.provision.outputs.API_GATEWAY_URL }}
+      api_key: ${{ steps.provision.outputs.API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
+          aws-region: ${{ vars.AWS_REGION || 'us-east-1' }}
+      - id: provision
+        env:
+          BACKEND_HOST: ${{ secrets.EC2_HOST || 'localhost' }}
+          AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+        run: |
+          chmod +x aws/provision.sh
+          ./aws/provision.sh | tee /tmp/provision.out
+          grep -E '^(SQS_QUEUE_URL|API_GATEWAY_URL|API_KEY)=' /tmp/provision.out >> "$GITHUB_OUTPUT"
+
+  deploy-swarm:
+    needs: [build-and-push-images, provision-cloud]
+    if: github.event_name != 'pull_request' && secrets.EC2_HOST != '' && secrets.EC2_SSH_KEY != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Deploy stack to Docker Swarm
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_USER: ${{ vars.EC2_USER || 'ubuntu' }}
+          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+          SQS_QUEUE_URL: ${{ needs.provision-cloud.outputs.sqs_queue_url }}
+          AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
+          GH_ACTOR: ${{ github.actor }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$EC2_SSH_KEY" | tr -d '\r' > ~/.ssh/id_rsa
+          chmod 600 ~/.ssh/id_rsa
+          ssh-keyscan -H "$EC2_HOST" >> ~/.ssh/known_hosts
+          scp -o StrictHostKeyChecking=no docker-compose.swarm.yml "${EC2_USER}@${EC2_HOST}:~/docker-compose.swarm.yml"
+          ssh -o StrictHostKeyChecking=no "${EC2_USER}@${EC2_HOST}" bash -s <<EOF
+            set -e
+            echo "$GH_TOKEN" | docker login ghcr.io -u "$GH_ACTOR" --password-stdin
+            export SQS_QUEUE_URL="$SQS_QUEUE_URL"
+            export AWS_REGION="$AWS_REGION"
+            export AWS_ACCESS_KEY_ID="$AWS_ACCESS_KEY_ID"
+            export AWS_SECRET_ACCESS_KEY="$AWS_SECRET_ACCESS_KEY"
+            export AWS_SESSION_TOKEN="$AWS_SESSION_TOKEN"
+            docker stack deploy --with-registry-auth -c ~/docker-compose.swarm.yml ticketduoc
+            docker stack services ticketduoc
+          EOF
+      - name: Verify API Gateway deployment
+        env:
+          API_URL: ${{ needs.provision-cloud.outputs.api_gateway_url }}
+          API_KEY: ${{ needs.provision-cloud.outputs.api_key }}
+        run: |
+          for i in $(seq 1 12); do
+            STATUS=$(curl -s -o /dev/null -w "%{http_code}" -H "x-api-key: ${API_KEY}" "${API_URL}/users" || true)
+            if [ "$STATUS" = "200" ]; then
+              echo "API Gateway healthy: HTTP 200"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "Service did not respond in time (last status: $STATUS)"
+          exit 1

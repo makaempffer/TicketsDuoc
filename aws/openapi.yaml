@@ -1,0 +1,107 @@
+openapi: "3.0.1"
+info:
+  title: "ticketduoc-api"
+  version: "1.0"
+paths:
+  /users:
+    x-amazon-apigateway-any-method:
+      security:
+        - api_key: []
+      x-amazon-apigateway-integration:
+        type: http_proxy
+        httpMethod: ANY
+        uri: "http://BACKEND_HOST:8081/users"
+  /users/{proxy+}:
+    x-amazon-apigateway-any-method:
+      parameters:
+        - name: proxy
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - api_key: []
+      x-amazon-apigateway-integration:
+        type: http_proxy
+        httpMethod: ANY
+        uri: "http://BACKEND_HOST:8081/users/{proxy}"
+        requestParameters:
+          integration.request.path.proxy: "method.request.path.proxy"
+  /events:
+    x-amazon-apigateway-any-method:
+      security:
+        - api_key: []
+      x-amazon-apigateway-integration:
+        type: http_proxy
+        httpMethod: ANY
+        uri: "http://BACKEND_HOST:8082/events"
+  /events/{proxy+}:
+    x-amazon-apigateway-any-method:
+      parameters:
+        - name: proxy
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - api_key: []
+      x-amazon-apigateway-integration:
+        type: http_proxy
+        httpMethod: ANY
+        uri: "http://BACKEND_HOST:8082/events/{proxy}"
+        requestParameters:
+          integration.request.path.proxy: "method.request.path.proxy"
+  /tickets:
+    x-amazon-apigateway-any-method:
+      security:
+        - api_key: []
+      x-amazon-apigateway-integration:
+        type: http_proxy
+        httpMethod: ANY
+        uri: "http://BACKEND_HOST:8083/tickets"
+  /tickets/{proxy+}:
+    x-amazon-apigateway-any-method:
+      parameters:
+        - name: proxy
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - api_key: []
+      x-amazon-apigateway-integration:
+        type: http_proxy
+        httpMethod: ANY
+        uri: "http://BACKEND_HOST:8083/tickets/{proxy}"
+        requestParameters:
+          integration.request.path.proxy: "method.request.path.proxy"
+  /orders:
+    x-amazon-apigateway-any-method:
+      security:
+        - api_key: []
+      x-amazon-apigateway-integration:
+        type: http_proxy
+        httpMethod: ANY
+        uri: "http://BACKEND_HOST:8084/orders"
+  /orders/{proxy+}:
+    x-amazon-apigateway-any-method:
+      parameters:
+        - name: proxy
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - api_key: []
+      x-amazon-apigateway-integration:
+        type: http_proxy
+        httpMethod: ANY
+        uri: "http://BACKEND_HOST:8084/orders/{proxy}"
+        requestParameters:
+          integration.request.path.proxy: "method.request.path.proxy"
+components:
+  securitySchemes:
+    api_key:
+      type: apiKey
+      name: x-api-key
+      in: header

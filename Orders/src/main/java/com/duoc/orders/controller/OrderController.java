@@ -32,6 +32,13 @@ public class OrderController {
         return ResponseEntity.status(HttpStatus.CREATED).body(orderService.create(request));
     }
 
+    @PutMapping("/{id}/confirm")
+    public ResponseEntity<Order> confirm(@PathVariable Long id) {
+        return orderService.confirm(id)
+                .map(ResponseEntity::ok)
+                .orElse(ResponseEntity.notFound().build());
+    }
+
     @PutMapping("/{id}/cancel")
     public ResponseEntity<Order> cancel(@PathVariable Long id) {
         return orderService.cancel(id)
