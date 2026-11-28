@@ -65,21 +65,33 @@ jobs:
 
   provision-cloud:
     needs: build-and-push-images
-    if: github.event_name != 'pull_request' && secrets.AWS_ACCESS_KEY_ID != ''
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     outputs:
       sqs_queue_url: ${{ steps.provision.outputs.SQS_QUEUE_URL }}
       api_gateway_url: ${{ steps.provision.outputs.API_GATEWAY_URL }}
       api_key: ${{ steps.provision.outputs.API_KEY }}
     steps:
+      - id: check
+        env:
+          AWS_KEY: ${{ secrets.AWS_ACCESS_KEY_ID }}
+        run: |
+          if [ -n "$AWS_KEY" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/checkout@v4
+        if: steps.check.outputs.enabled == 'true'
       - uses: aws-actions/configure-aws-credentials@v4
+        if: steps.check.outputs.enabled == 'true'
         with:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
           aws-region: ${{ vars.AWS_REGION || 'us-east-1' }}
       - id: provision
+        if: steps.check.outputs.enabled == 'true'
         env:
           BACKEND_HOST: ${{ secrets.EC2_HOST || 'localhost' }}
           AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
@@ -90,11 +102,23 @@ jobs:
 
   deploy-swarm:
     needs: [build-and-push-images, provision-cloud]
-    if: github.event_name != 'pull_request' && secrets.EC2_HOST != '' && secrets.EC2_SSH_KEY != ''
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     steps:
+      - id: check
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+        run: |
+          if [ -n "$EC2_HOST" ] && [ -n "$EC2_SSH_KEY" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/checkout@v4
+        if: steps.check.outputs.enabled == 'true'
       - name: Deploy stack to Docker Swarm
+        if: steps.check.outputs.enabled == 'true'
         env:
           EC2_HOST: ${{ secrets.EC2_HOST }}
           EC2_USER: ${{ vars.EC2_USER || 'ubuntu' }}
@@ -124,6 +148,7 @@ jobs:
             docker stack services ticketduoc
           EOF
       - name: Verify API Gateway deployment
+        if: steps.check.outputs.enabled == 'true' && needs.provision-cloud.outputs.api_gateway_url != ''
         env:
           API_URL: ${{ needs.provision-cloud.outputs.api_gateway_url }}
           API_KEY: ${{ needs.provision-cloud.outputs.api_key }}
