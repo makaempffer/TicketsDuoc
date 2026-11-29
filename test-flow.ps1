@@ -12,14 +12,12 @@ Write-Host "==============================================" -ForegroundColor Cya
 Write-Host ""
 
 try {
-    # 1. Create User
     Write-Host "[1/6] Creating User..." -ForegroundColor Yellow
     $userBody = @{ name = "Automated User"; email = "auto@example.com" } | ConvertTo-Json
     $user = Invoke-RestMethod -Uri "$usersUrl/users" -Method Post -ContentType "application/json" -Body $userBody
     $userId = $user.id
     Write-Host "      SUCCESS: Created User ID = $userId ($($user.name))" -ForegroundColor Green
 
-    # 2. Create Event
     Write-Host "[2/6] Creating Event..." -ForegroundColor Yellow
     $eventBody = @{
         name = "Rock Fest 2026"
@@ -32,7 +30,6 @@ try {
     $eventId = $event.id
     Write-Host "      SUCCESS: Created Event ID = $eventId ($($event.name), $($event.availableSeats) seats)" -ForegroundColor Green
 
-    # 3. Create Ticket
     Write-Host "[3/6] Creating Ticket..." -ForegroundColor Yellow
     $ticketBody = @{
         eventId = $eventId
@@ -43,7 +40,6 @@ try {
     $ticketId = $ticket.id
     Write-Host "      SUCCESS: Created Ticket ID = $ticketId (Seat: $($ticket.seat), Price: $($ticket.price), Status: $($ticket.status))" -ForegroundColor Green
 
-    # 4. Create Order (Triggers HTTP calls to Users & Tickets)
     Write-Host "[4/6] Creating Order (communicating with Users & Tickets)..." -ForegroundColor Yellow
     $orderBody = @{
         userId = $userId
@@ -53,7 +49,6 @@ try {
     $orderId = $order.id
     Write-Host "      SUCCESS: Created Order ID = $orderId (Status: $($order.status), Total: $($order.totalPrice))" -ForegroundColor Green
 
-    # 5. Verify Ticket is RESERVED
     Write-Host "[5/6] Verifying Ticket was auto-reserved..." -ForegroundColor Yellow
     $ticketCheck = Invoke-RestMethod -Uri "$ticketsUrl/tickets/$ticketId" -Method Get
     if ($ticketCheck.status -eq "RESERVED") {
@@ -62,7 +57,6 @@ try {
         throw "Ticket status is $($ticketCheck.status), expected RESERVED"
     }
 
-    # 6. Cancel Order
     Write-Host "[6/6] Cancelling Order..." -ForegroundColor Yellow
     $cancelled = Invoke-RestMethod -Uri "$ordersUrl/orders/$orderId/cancel" -Method Put
     if ($cancelled.status -eq "CANCELLED") {
